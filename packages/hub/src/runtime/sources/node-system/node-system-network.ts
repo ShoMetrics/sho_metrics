@@ -6,6 +6,12 @@ import type {
     NodeSystemNetworkRateCalculation,
 } from "./node-system-source-types";
 
+export interface CachedNetworkInterfaces {
+    readonly rawNetworkInterfaces: readonly Systeminformation.NetworkInterfacesData[];
+    readonly interfaceOptions: readonly NetworkInterfaceOption[];
+    readonly statsQuery: string;
+}
+
 interface NetworkInterfaceOptionDebug {
     id: string;
     name: string;
@@ -62,6 +68,22 @@ export function isUsableNetworkInterface(
         && !isSystemNetworkInterface(networkInterface.iface, platform);
 }
 
+const MAC_ADDRESS_PATTERN = /^(?:[\da-f]{2}:){5}[\da-f]{2}$/iu;
+
+export function buildNetworkStatsQuery(
+    interfaces: readonly Systeminformation.NetworkInterfacesData[],
+    platform: NodeJS.Platform,
+): string {
+    // Windows accepts MACs and returns the interface ID even when name sanitization strips spaces.
+    // macOS and Linux require interface names.
+    const targetsById = new Map<string, string>();
+    for (const { iface, mac } of interfaces) {
+        const useMac = platform === "win32" && MAC_ADDRESS_PATTERN.test(mac) && mac !== "00:00:00:00:00:00";
+        targetsById.set(iface, useMac ? mac : iface);
+    }
+    return [...targetsById.values()].join(",");
+}
+
 export function toNetworkInterfaceOption(networkInterface: Systeminformation.NetworkInterfacesData): NetworkInterfaceOption {
     return {
         id: networkInterface.iface,
@@ -112,7 +134,8 @@ export function formatNetworkInterfaceOptionDebug(
 
 export function formatNetworkStatDebug(networkStat: Systeminformation.NetworkStatsData): NetworkStatDebug {
     return {
-        interfaceId: networkStat.iface,
+        // An unsuccessful lookup can echo the query MAC instead of an interface name.
+        interfaceId: MAC_ADDRESS_PATTERN.test(networkStat.iface) ? "[redacted]" : networkStat.iface,
         operstate: networkStat.operstate,
         receiveBytes: networkStat.rx_bytes,
         receiveBytesPerSecond: networkStat.rx_sec,

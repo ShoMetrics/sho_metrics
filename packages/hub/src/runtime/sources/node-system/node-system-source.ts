@@ -69,6 +69,8 @@ import {
 } from "./node-system-gpu";
 import { isNodeSystemMetricSupportedOnPlatform } from "../../source-capabilities/node-system-platform-capabilities";
 import {
+    buildNetworkStatsQuery,
+    type CachedNetworkInterfaces,
     calculateNetworkRate,
     formatNetworkInterfaceOptionDebug,
     formatNetworkRateCalculationDebug,
@@ -153,11 +155,6 @@ interface NodeSystemSourceDependencies {
     windowsPowerShellSession?: NodeSystemWindowsPowerShellSession;
     windowsPowerShellRestartDelaysMilliseconds?: readonly number[];
     windowsPowerShellQueryTimeoutMilliseconds?: number;
-}
-
-interface CachedNetworkInterfaces {
-    readonly rawNetworkInterfaces: readonly Systeminformation.NetworkInterfacesData[];
-    readonly interfaceOptions: readonly NetworkInterfaceOption[];
 }
 
 interface CachedCpuInformation {
@@ -672,7 +669,7 @@ export class NodeSystemSource implements MetricSource {
         const networkStats = usableInterfaceIds.size > 0
             ? await this.readWindowsPowerShellQuery(
                 "networkStats",
-                () => this.systemInformation.networkStats([...usableInterfaceIds].join(",")),
+                () => this.systemInformation.networkStats(cachedNetworkInterfaces.statsQuery),
                 { timeoutFallback: () => [] as Systeminformation.NetworkStatsData[] },
             )
             : [];
@@ -805,6 +802,7 @@ export class NodeSystemSource implements MetricSource {
         return {
             rawNetworkInterfaces: usableNetworkInterfaces,
             interfaceOptions: usableNetworkInterfaces.map(toNetworkInterfaceOption),
+            statsQuery: buildNetworkStatsQuery(usableNetworkInterfaces, this.platform),
         };
     }
 

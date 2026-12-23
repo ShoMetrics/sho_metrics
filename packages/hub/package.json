@@ -89,7 +89,7 @@
         "node-hid": "3.3.0",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
-        "systeminformation": "^5.31.5",
+        "systeminformation": "5.33.32",
         "validator": "13.15.35",
         "workerpool": "10.0.2"
     }

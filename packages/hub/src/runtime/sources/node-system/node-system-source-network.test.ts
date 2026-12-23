@@ -3,6 +3,7 @@ import { test } from "vitest";
 import type { Systeminformation } from "systeminformation";
 import { MetricUnit } from "../metric-source";
 import { getNetworkPingLatencyMetricKey } from "../../network-metric-keys";
+import { formatNetworkStatDebug } from "./node-system-network";
 import { NodeSystemSource } from "./node-system-source";
 import {
     buildEmptyNodeSystemInformation,
@@ -13,6 +14,69 @@ import type {
     NodeSystemGpuTelemetryData,
     NodeSystemInformationClient,
 } from "./node-system-source-types";
+
+test("Windows queries by MAC but publishes the saved interface names and totals", async () => {
+    const ethernet = buildNetworkInterface({ iface: "Ethernet 2", mac: "02:00:00:00:00:01" });
+    const wifi = buildNetworkInterface({ iface: "Wi-Fi", mac: "02:00:00:00:00:02" });
+    const queries: string[] = [];
+    let now = 1000;
+    const source = new NodeSystemSource({
+        platform: "win32",
+        monotonicNow: () => now,
+        systemInformation: {
+            ...buildEmptyNodeSystemInformation(),
+            networkInterfaces: async () => [ethernet, ethernet, wifi],
+            networkStats: async (query: string) => {
+                queries.push(query);
+                return [
+                    buildNetworkStats({ iface: ethernet.iface, rx_bytes: now, tx_bytes: now * 2 }),
+                    buildNetworkStats({ iface: wifi.iface, rx_bytes: now * 3, tx_bytes: now * 4 }),
+                ];
+            },
+        } as NodeSystemInformationClient,
+    });
+
+    await source.pollMetrics(["net.down", "net.up"]);
+    now = 2000;
+    const snapshot = await source.pollMetrics(["net.down", "net.up"]);
+
+    const expectedQuery = `${ethernet.mac},${wifi.mac}`;
+    assert.deepEqual(queries, [expectedQuery, expectedQuery]);
+    assert.equal(readScalarMetric(snapshot, "net.down.Ethernet%202"), 1000);
+    assert.equal(readScalarMetric(snapshot, "net.up.Wi-Fi"), 4000);
+    assert.equal(readScalarMetric(snapshot, "net.down"), 4000);
+    assert.equal(readScalarMetric(snapshot, "net.up"), 6000);
+});
+
+test.each([
+    ["darwin", "en0", "02:00:00:00:00:01"],
+    ["linux", "eth0", "02:00:00:00:00:01"],
+    ["win32", "Ethernet", ""],
+    ["win32", "Ethernet", "00:00:00:00:00:00"],
+    ["win32", "Ethernet", "invalid"],
+] as const)("%s queries %s by name with MAC '%s'", async (platform, iface, mac) => {
+    const queries: string[] = [];
+    const source = new NodeSystemSource({
+        platform,
+        systemInformation: {
+            ...buildEmptyNodeSystemInformation(),
+            networkInterfaces: async () => [buildNetworkInterface({ iface, mac })],
+            networkStats: async (query: string) => {
+                queries.push(query);
+                return [buildNetworkStats({ iface })];
+            },
+        } as NodeSystemInformationClient,
+    });
+
+    await source.pollMetrics(["net.down"]);
+
+    assert.deepEqual(queries, [iface]);
+});
+
+test("network diagnostics redact a MAC echoed by a failed lookup", () => {
+    const stats = buildNetworkStats({ iface: "02:00:00:00:00:01" });
+    assert.equal(formatNetworkStatDebug(stats).interfaceId, "[redacted]");
+});
 
 test("node system source refreshes cached network interfaces after the cache interval", async () => {
     const networkStatsArguments: Array<string | undefined> = [];
