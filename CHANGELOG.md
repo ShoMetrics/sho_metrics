@@ -4,6 +4,17 @@ All notable changes to ShoMetrics will be documented in this file.
 
 ## Unreleased
 
+## v0.5.0
+
+### Stream Deck plugin
+
+- Fixed the System & Battery action showing `N/A` instead of the battery percentage on macOS 27 ([#8](https://github.com/ShoMetrics/sho_metrics/issues/8)).
+- Improved network speed tracking on Windows for adapters with similar names, such as `Ethernet 2` and `Ethernet2`. Existing adapter selections are preserved.
+
+### Windows Helper
+
+- Windows Helper remains at v0.2.0 with no changes. Existing v0.2.0 installations do not need an update.
+
 ## v0.4.0
 
 ### Stream Deck plugin
